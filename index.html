@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8">
+    <title>Mendoza</title>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet/dist/leaflet.css"/>
+    <style>
+        html, body, #map {
+            height: 100%;
+            margin: 0;
+        }
+        .info {
+            background: white;
+            padding: 6px;
+            box-shadow: 0 0 15px rgba(0,0,0,0.2);
+            border-radius: 5px;
+            font-family: 'Open Sans', sans-serif; /* Ajustado a la tipografía de tu marca */
+        }
+        .legend {
+            background: white;
+            padding: 6px;
+            font-family: 'Open Sans', sans-serif;
+        }
+        .legend i {
+            width: 18px;
+            height: 18px;
+            float: left;
+            margin-right: 6px;
+            opacity: .8;
+        }
+    </style>
+</head>
+<body>
+
+<div id="map"></div>
+
+<script src="https://unpkg.com/leaflet/dist/leaflet.js"></script>
+<script>
+    // Inicializamos el mapa centrado en la región de Cuyo
+    const map = L.map('map').setView([-34.6, -68.5], 7);
+
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        attribution: 'OSM'
+    }).addTo(map);
+
+    // Función de intervalos para la clasificación por población (coroplético)
+    function c(v) {
+        return v > 200000 ? '#800026' :
+               v > 100000 ? '#BD0026' :
+               v > 50000  ? '#E31A1C' :
+               v > 20000  ? '#FC4E2A' :
+                            '#FD8D3C';
+    }
+
+    const info = L.control();
+
+    info.onAdd = function () {
+        this._div = L.DomUtil.create('div', 'info');
+        this.update();
+        return this._div;
+    };
+
+    // CORREGIDO: Se cambia p.nan por p.nam según la estructura de tu GeoJSON
+    info.update = function (p) {
+        this._div.innerHTML = p ? '<b>' + p.nam + '</b><br>Población: ' + Number(p.value).toLocaleString() : 'Pase el mouse sobre un departamento';
+    };
+
+    info.addTo(map);
+
+    // Carga e interpretación del archivo GeoJSON
+    fetch('depto_mendoza.geojson')
+        .then(r => {
+            if (!r.ok) throw new Error("No se pudo encontrar el archivo GeoJSON en la ruta 'depto_mendoza.geojson'");
+            return r.json();
+        })
+        .then(g => {
+            const lyr = L.geoJSON(g, {
+                style: f => ({
+                    fillColor: c(f.properties.value), // Mapea correctamente el campo 'value'
+                    weight: 1,
+                    color: '#fff',
+                    fillOpacity: .7
+                }),
+                onEachFeature: (f, l) => {
+                    l.on({
+                        mouseover: e => {
+                            e.target.setStyle({ weight: 3, color: '#00f' });
+                            info.update(f.properties);
+                        },
+                        mouseout: e => {
+                            lyr.resetStyle(e.target);
+                            info.update();
+                        },
+                        click: e => map.fitBounds(e.target.getBounds())
+                    });
+                    // CORREGIDO: Se cambia f.properties.nan por f.properties.nam en el Popup
+                    l.bindPopup('<b>' + f.properties.nam + '</b><br>Población: ' + Number(f.properties.value).toLocaleString());
+                }
+            }).addTo(map);
+
+            // Ajusta el zoom automáticamente a la extensión de los departamentos cargados
+            map.fitBounds(lyr.getBounds());
+        })
+        .catch(err => {
+            console.error("Error al procesar el SIG/GeoJSON:", err);
+            alert("Error al cargar los datos espaciales. Verificá la consola del navegador.");
+        });
+
+    L.control.scale().addTo(map);
+</script>
+</body>
+</html>
